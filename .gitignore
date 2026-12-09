@@ -4,3 +4,4 @@ tsconfig.tsbuildinfo
 .DS_Store
 example/local_cache
 example/local_cache/*
+test/.model-cache

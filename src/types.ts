@@ -35,6 +35,18 @@ export interface FastEmbedConfig {
 	 */
 	showDownloadProgress?: boolean;
 
+	/**
+	 * Keep the vectors that fastembed 1.14.4 and earlier produced for `AllMiniLML6V2` and `MLE5Large`.
+	 *
+	 * fastembed 1.14.5 changed these two models from CLS pooling to mean pooling, so their vectors
+	 * changed. If you already have a vector index built with either model, set this to `true` to
+	 * keep producing compatible vectors until you re-index. It has no effect on other models, which
+	 * have always used CLS pooling.
+	 *
+	 * Defaults to `false` (fastembed's current pooling).
+	 */
+	legacyClsPooling?: boolean;
+
 	// Note: executionProviders are not configurable for now, defaults to CPU.
 }
 
