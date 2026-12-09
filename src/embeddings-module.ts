@@ -5,7 +5,8 @@ import {
 	APIError,
 } from 'ubc-genai-toolkit-core';
 import { LLMModule, LLMConfig } from 'ubc-genai-toolkit-llm';
-import { FlagEmbedding, EmbeddingModel as FastEmbedModel } from 'fastembed';
+import path from 'path';
+import { FlagEmbedding, EmbeddingModel as FastEmbedModel, Pooling } from 'fastembed';
 import {
 	EmbeddingsConfig,
 	EmbeddingProviderType,
@@ -28,6 +29,67 @@ const DEFAULT_FASTEMBED_CONFIG: FastEmbedConfig = {
 	cacheDir: 'local_cache',
 	showDownloadProgress: true,
 };
+
+/**
+ * Models whose pooling changed from CLS to mean in fastembed 1.14.5, mapped to their ONNX file.
+ * `legacyClsPooling` only affects these. Every other model has always used CLS pooling.
+ */
+const LEGACY_CLS_POOLING_MODEL_FILES: Partial<Record<FastEmbedModel, string>> = {
+	[FastEmbedModel.AllMiniLML6V2]: 'model.onnx',
+	[FastEmbedModel.MLE5Large]: 'model.onnx',
+};
+
+function usesLegacyClsPooling(config: FastEmbedConfig): boolean {
+	return (
+		config.legacyClsPooling === true &&
+		config.model !== undefined &&
+		LEGACY_CLS_POOLING_MODEL_FILES[config.model] !== undefined
+	);
+}
+
+/** fastembed's model download and cache step. It is private in fastembed's types, so it's checked at runtime. */
+type RetrieveModel = (
+	model: FastEmbedModel,
+	cacheDir: string,
+	showDownloadProgress?: boolean
+) => Promise<string>;
+
+/**
+ * Initialise fastembed from our config. Only the options fastembed knows are passed through.
+ */
+async function initFastEmbed(config: FastEmbedConfig): Promise<FlagEmbedding> {
+	const requested = config.model ?? FastEmbedModel.BGESmallENV15;
+	if (requested === FastEmbedModel.CUSTOM) {
+		throw new ConfigurationError(
+			'FastEmbedModel.CUSTOM is not supported by EmbeddingsModule; choose one of the standard models.'
+		);
+	}
+	const model: Exclude<FastEmbedModel, FastEmbedModel.CUSTOM> = requested;
+	const cacheDir = config.cacheDir ?? 'local_cache';
+	const showDownloadProgress = config.showDownloadProgress ?? true;
+	const maxLength = config.maxLength ?? 512;
+
+	if (!usesLegacyClsPooling({ ...config, model })) {
+		return FlagEmbedding.init({ model, cacheDir, showDownloadProgress, maxLength });
+	}
+
+	// Download (or reuse) the standard model files, then load them as a custom model with CLS pooling,
+	// which is how fastembed 1.14.4 and earlier embedded these models.
+	const retrieveModel = (FlagEmbedding as unknown as { retrieveModel?: RetrieveModel }).retrieveModel;
+	if (typeof retrieveModel !== 'function') {
+		throw new ConfigurationError(
+			'legacyClsPooling is not supported by the installed fastembed version (FlagEmbedding.retrieveModel is missing).'
+		);
+	}
+	const modelDir = await retrieveModel.call(FlagEmbedding, model, cacheDir, showDownloadProgress);
+	return FlagEmbedding.init({
+		model: FastEmbedModel.CUSTOM,
+		modelAbsoluteDirPath: path.resolve(modelDir),
+		modelName: LEGACY_CLS_POOLING_MODEL_FILES[model]!,
+		pooling: Pooling.CLS,
+		maxLength,
+	});
+}
 
 /**
  * Facade class for generating text embeddings.
@@ -85,9 +147,10 @@ export class EmbeddingsModule {
 					...DEFAULT_FASTEMBED_CONFIG,
 					...(mergedConfig.fastembedConfig || {}),
 				};
-				client = await FlagEmbedding.init(fastembedConfig);
+				client = await initFastEmbed(fastembedConfig);
 				logger.info('FastEmbed provider initialized successfully', {
-					model: fastembedConfig.model,
+					model: fastembedConfig.model ?? FastEmbedModel.BGESmallENV15,
+					legacyClsPooling: usesLegacyClsPooling(fastembedConfig),
 				});
 			} else if (mergedConfig.providerType === 'ubc-genai-toolkit-llm') {
 				logger.debug('Initializing UBC GenAI Toolkit LLM provider for embeddings');

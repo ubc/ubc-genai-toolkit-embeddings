@@ -4,7 +4,10 @@
 
 This module provides a standardized interface for generating text embeddings. It uses the Facade pattern to simplify the process of creating vector representations of text, which are essential for tasks like semantic search, retrieval-augmented generation (RAG), and text clustering.
 
-This module currently uses `fastembed` to generate embeddings locally.
+It supports two providers:
+
+-   **`fastembed`**: generates embeddings locally with [fastembed](https://github.com/Anush008/fastembed-js). Models are downloaded from Hugging Face on first use and cached on disk.
+-   **`ubc-genai-toolkit-llm`**: generates embeddings through an LLM provider (OpenAI, Ollama, the UBC LLM sandbox/proxy, …) using `ubc-genai-toolkit-llm`.
 
 ## Installation
 
@@ -12,90 +15,69 @@ This module currently uses `fastembed` to generate embeddings locally.
 npm install ubc-genai-toolkit-embeddings ubc-genai-toolkit-core
 ```
 
+Requires Node.js 18 or later.
+
 ## Core Concepts
 
--   **`EmbeddingsModule`**: The main class and entry point for generating embeddings.
--   **`EmbeddingsConfig`**: An interface for configuring the module, such as specifying the model to use.
--   **`EmbeddingsResponse`**: A standardized response format containing the generated embeddings and usage statistics.
+-   **`EmbeddingsModule`**: The main class. Create it with the async `EmbeddingsModule.create(config)`.
+-   **`EmbeddingsConfig`**: Configuration: the provider type, provider-specific settings, a logger and the batch size.
+-   **`embed(texts)`**: Takes a string or an array of strings and resolves to an array of vectors (`number[][]`), one per input text, in order.
 
-## Configuration
+## Usage
 
-The `EmbeddingsModule` is configured during instantiation with an `EmbeddingsConfig` object.
-
-```typescript
-import {
-	EmbeddingsModule,
-	EmbeddingsConfig,
-} from 'ubc-genai-toolkit-embeddings';
-import { ConsoleLogger } from 'ubc-genai-toolkit-core'; // Example logger
-
-// General Structure
-interface EmbeddingsConfig {
-	model: string; // Specify the model to use for embeddings
-	logger?: LoggerInterface; // Optional: Provide a logger instance
-}
-
-// Example Configuration
-const embeddingsConfig: EmbeddingsConfig = {
-	model: 'sentence-transformers/all-MiniLM-L6-v2', // Example model
-	logger: new ConsoleLogger(),
-};
-
-// Instantiate the module
-const embeddings = new EmbeddingsModule(embeddingsConfig);
-```
-
-## Usage Examples
-
-### Initialization
+### Local embeddings with fastembed
 
 ```typescript
-import { EmbeddingsModule } from 'ubc-genai-toolkit-embeddings';
+import { EmbeddingsModule, FastEmbedModel } from 'ubc-genai-toolkit-embeddings';
 import { ConsoleLogger } from 'ubc-genai-toolkit-core';
 
-const config: EmbeddingsConfig = {
-	model: 'sentence-transformers/all-MiniLM-L6-v2',
-	logger: new ConsoleLogger(),
-};
+const embeddings = await EmbeddingsModule.create({
+	providerType: 'fastembed',
+	logger: new ConsoleLogger('Embeddings'),
+	fastembedConfig: {
+		model: FastEmbedModel.BGESmallENV15, // the default; 384 dimensions
+		cacheDir: '/var/cache/my-app/models', // defaults to ./local_cache
+		showDownloadProgress: false,
+	},
+});
 
-const embeddings = new EmbeddingsModule(config);
+const [vector] = await embeddings.embed('This is a test sentence.');
+const vectors = await embeddings.embed(['First document.', 'Second document.']);
 ```
 
-### Creating a single embedding
+### Embeddings through an LLM provider
 
 ```typescript
-async function generateEmbedding(text: string) {
-	try {
-		const response = await embeddings.create(text);
-		console.log('Embedding:', response.embedding);
-		console.log('Usage:', response.usage);
-	} catch (error) {
-		console.error('Error sending message:', error);
-	}
-}
-
-generateEmbedding('This is a test sentence.');
+const embeddings = await EmbeddingsModule.create({
+	providerType: 'ubc-genai-toolkit-llm',
+	logger: new ConsoleLogger('Embeddings'),
+	llmConfig: {
+		provider: 'ollama',
+		endpoint: 'http://localhost:11434',
+		defaultModel: 'llama3.1', // required by the Ollama provider
+		embeddingModel: 'nomic-embed-text',
+	},
+});
 ```
 
-### Creating embeddings for a batch of documents
+## Upgrading to 0.2.1 / 0.1.2
 
-```typescript
-async function generateBatchEmbeddings(documents: string[]) {
-	try {
-		const response = await embeddings.create(documents);
-		console.log('Embeddings:', response.embeddings);
-		console.log('Usage:', response.usage);
-	} catch (error) {
-		console.error('Error sending message:', error);
-	}
-}
+These releases update fastembed. Older fastembed versions download models from a Google Cloud Storage location that now returns HTTP 403, so on a host without a cached model they can no longer initialise the `fastembed` provider at all.
 
-generateBatchEmbeddings([
-	'This is the first document.',
-	'This is the second document.',
-]);
-```
+What changes for you:
+
+-   **Models now download from Hugging Face** (`huggingface.co` and its CDN). If your servers restrict outbound traffic, allow those hosts. The cache layout changes too, so each model is downloaded once more on first start, for example into `local_cache/Qdrant_bge-small-en-v1.5-onnx-Q`. You can delete old `local_cache/fast-*` folders.
+-   **`BGESmallENV15` (the default) and the other BGE models produce the same vectors as before.** No re-indexing is needed.
+-   **`AllMiniLML6V2` and `MLE5Large` produce different vectors** because fastembed changed their pooling. If you already have a vector index built with one of these models, set `legacyClsPooling: true` to keep producing compatible vectors:
+
+    ```typescript
+    fastembedConfig: { model: FastEmbedModel.AllMiniLML6V2, legacyClsPooling: true }
+    ```
+
+    You can then re-index with the new pooling at your own pace and remove the option afterwards. Do not mix vectors from both settings in one collection.
+
+Note that this applies to any fastembed upgrade, including a plain `npm update`, because fastembed made the change in a patch release (1.14.5).
 
 ## Error Handling
 
-The module uses the common error types from `ubc-genai-toolkit-core`.
+The module uses the common error types from `ubc-genai-toolkit-core`. Failures while initialising a provider (including invalid provider settings) and while embedding are thrown as an `APIError` whose message describes the cause.
