@@ -78,6 +78,10 @@ What changes for you:
 
 Note that this applies to any fastembed upgrade, including a plain `npm update`, because fastembed made the change in a patch release (1.14.5).
 
+## Upgrading to 0.1.3
+
+0.1.3 uses `ubc-genai-toolkit-llm` 0.7.3, the same version as 0.2.x. OpenAI and Ollama embeddings are unchanged. If you embed through the `ubc-llm-sandbox` provider, set `embeddingModel` to a model the sandbox gateway approves (currently `qwen3-embedding-0.6b`).
+
 ## Error Handling
 
 The module uses the common error types from `ubc-genai-toolkit-core`. Failures while initialising a provider (including invalid provider settings) and while embedding are thrown as an `APIError` whose message describes the cause.
