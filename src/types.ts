@@ -1,6 +1,20 @@
 import { ModuleConfig } from 'ubc-genai-toolkit-core';
 import { LLMConfig } from 'ubc-genai-toolkit-llm';
-import { EmbeddingModel as FastEmbedModel } from 'fastembed'; // Rename to avoid naming conflict
+
+/**
+ * The models the `fastembed` provider can use. The values are fastembed's own model names
+ * (its `EmbeddingModel` enum), kept here so that importing this package does not load fastembed.
+ */
+export enum FastEmbedModel {
+	AllMiniLML6V2 = 'fast-all-MiniLM-L6-v2',
+	BGEBaseEN = 'fast-bge-base-en',
+	BGEBaseENV15 = 'fast-bge-base-en-v1.5',
+	BGESmallEN = 'fast-bge-small-en',
+	BGESmallENV15 = 'fast-bge-small-en-v1.5',
+	BGESmallZH = 'fast-bge-small-zh-v1.5',
+	MLE5Large = 'fast-multilingual-e5-large',
+	CUSTOM = 'custom',
+}
 
 /**
  * Specifies the underlying provider to use for generating embeddings.
