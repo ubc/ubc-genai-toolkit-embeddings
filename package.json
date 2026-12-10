@@ -1,6 +1,6 @@
 {
   "name": "ubc-genai-toolkit-embeddings",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Embeddings module for the UBC GenAI Toolkit, providing a unified interface for creating embeddings from text.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
