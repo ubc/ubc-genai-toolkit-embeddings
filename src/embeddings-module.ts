@@ -6,11 +6,12 @@ import {
 } from 'ubc-genai-toolkit-core';
 import { LLMModule, LLMConfig } from 'ubc-genai-toolkit-llm';
 import path from 'path';
-import { FlagEmbedding, EmbeddingModel as FastEmbedModel, Pooling } from 'fastembed';
+import type { FlagEmbedding, EmbeddingModel } from 'fastembed';
 import {
 	EmbeddingsConfig,
 	EmbeddingProviderType,
 	FastEmbedConfig,
+	FastEmbedModel,
 } from './types';
 
 /**
@@ -55,6 +56,29 @@ type RetrieveModel = (
 ) => Promise<string>;
 
 /**
+ * Load fastembed. It is an optional peer dependency, loaded only when the `fastembed` provider is
+ * used, so apps that embed through an LLM provider don't install it or its native ONNX runtime.
+ */
+async function loadFastEmbed(): Promise<typeof import('fastembed')> {
+	try {
+		return await import('fastembed');
+	} catch (error) {
+		const err = error as NodeJS.ErrnoException;
+		if (err?.code === 'MODULE_NOT_FOUND' && /'fastembed'/.test(err.message)) {
+			throw new ConfigurationError(
+				"The 'fastembed' provider needs the fastembed package. Install it with: npm install fastembed"
+			);
+		}
+		throw error;
+	}
+}
+
+/** Our model enum has fastembed's values, so this only changes the type. */
+function toFastEmbedModel(model: FastEmbedModel): EmbeddingModel {
+	return model as unknown as EmbeddingModel;
+}
+
+/**
  * Initialise fastembed from our config. Only the options fastembed knows are passed through.
  */
 async function initFastEmbed(config: FastEmbedConfig): Promise<FlagEmbedding> {
@@ -68,9 +92,15 @@ async function initFastEmbed(config: FastEmbedConfig): Promise<FlagEmbedding> {
 	const cacheDir = config.cacheDir ?? 'local_cache';
 	const showDownloadProgress = config.showDownloadProgress ?? true;
 	const maxLength = config.maxLength ?? 512;
+	const { FlagEmbedding, Pooling } = await loadFastEmbed();
 
 	if (!usesLegacyClsPooling({ ...config, model })) {
-		return FlagEmbedding.init({ model, cacheDir, showDownloadProgress, maxLength });
+		return FlagEmbedding.init({
+			model: toFastEmbedModel(model) as Exclude<EmbeddingModel, EmbeddingModel.CUSTOM>,
+			cacheDir,
+			showDownloadProgress,
+			maxLength,
+		});
 	}
 
 	// Download (or reuse) the standard model files, then load them as a custom model with CLS pooling,
@@ -83,7 +113,7 @@ async function initFastEmbed(config: FastEmbedConfig): Promise<FlagEmbedding> {
 	}
 	const modelDir = await retrieveModel.call(FlagEmbedding, model, cacheDir, showDownloadProgress);
 	return FlagEmbedding.init({
-		model: FastEmbedModel.CUSTOM,
+		model: toFastEmbedModel(FastEmbedModel.CUSTOM) as EmbeddingModel.CUSTOM,
 		modelAbsoluteDirPath: path.resolve(modelDir),
 		modelName: LEGACY_CLS_POOLING_MODEL_FILES[model]!,
 		pooling: Pooling.CLS,
@@ -230,7 +260,7 @@ export class EmbeddingsModule {
 					const response = await this.client.embed(batchTexts);
 					totalEmbeddings.push(...response.embeddings);
 				}
-			} else if (this.client instanceof FlagEmbedding) {
+			} else {
 				// FlagEmbedding returns an async generator that handles batching based on the size passed.
 				const embeddingGenerator = this.client.embed(
 					inputTextArray,
@@ -244,9 +274,6 @@ export class EmbeddingsModule {
 					});
 					totalEmbeddings.push(...batchEmbeddings);
 				}
-			} else {
-				// Should not happen due to constructor logic
-				throw new Error('Invalid internal client state');
 			}
 
 			this.logger.info('Embedding generation completed successfully', {

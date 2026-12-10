@@ -15,6 +15,14 @@ It supports two providers:
 npm install ubc-genai-toolkit-embeddings ubc-genai-toolkit-core
 ```
 
+To use the `fastembed` provider, install fastembed as well:
+
+```bash
+npm install fastembed
+```
+
+fastembed is an optional peer dependency: it brings a native ONNX runtime, so it is only installed by apps that ask for it, and only loaded when the `fastembed` provider is created. Apps that embed through `ubc-genai-toolkit-llm` don't need it.
+
 Requires Node.js 18 or later.
 
 ## Core Concepts
@@ -59,6 +67,12 @@ const embeddings = await EmbeddingsModule.create({
 	},
 });
 ```
+
+## Upgrading from 0.2.1
+
+fastembed is no longer installed with this package. If you use the `fastembed` provider, add it to your app with `npm install fastembed`; without it, `EmbeddingsModule.create` fails with a message saying so. Nothing changes for the `ubc-genai-toolkit-llm` provider.
+
+`FastEmbedModel` is now this package's own enum, with the same names and values as fastembed's `EmbeddingModel`. Import it from this package rather than from fastembed.
 
 ## Upgrading to 0.2.1 / 0.1.2
 

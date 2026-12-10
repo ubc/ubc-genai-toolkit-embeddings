@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "dotenv": "^16.4.7",
+    "fastembed": "^3.0.0",
     "readline-sync": "^1.4.10",
     "ubc-genai-toolkit-embeddings": "file:..",
     "ubc-genai-toolkit-core": "^0.1.0",

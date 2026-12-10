@@ -13,12 +13,20 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "fastembed": "^3.0.0",
     "ubc-genai-toolkit-core": "^0.1.0",
     "ubc-genai-toolkit-llm": "^0.7.3"
   },
+  "peerDependencies": {
+    "fastembed": "^3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "fastembed": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/node": "^20.12.12",
+    "fastembed": "^3.0.0",
     "typescript": "^5.0.0",
     "vitest": "^4.1.12"
   },
