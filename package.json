@@ -30,6 +30,11 @@
     "typescript": "^5.0.0",
     "vitest": "^4.1.12"
   },
+  "overrides": {
+    "onnxruntime-node": {
+      "tar": "^8.1.7"
+    }
+  },
   "publishConfig": {
     "access": "public"
   },
